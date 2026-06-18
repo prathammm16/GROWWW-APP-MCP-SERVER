@@ -1,21 +1,76 @@
 # Deployment Plan — Google MCP Server on Railway
 
-This document describes how to deploy the FastAPI Google MCP server (`server.py`) to [Railway](https://railway.app). It covers prerequisites, required code changes, Railway configuration, OAuth handling, and a post-deploy verification checklist.
+This document describes how to deploy the FastAPI Google MCP server (`server.py`) to [Railway](https://railway.app). It covers prerequisites, Railway configuration, OAuth handling, environment variables, and a post-deploy verification checklist.
+
+---
+
+## Overview
+
+The server exposes two HTTP tool endpoints plus a health check:
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/append_to_doc` | POST | Append text to a Google Doc |
+| `/create_email_draft` | POST | Create a Gmail draft |
+| `/health` | GET | Health check for Railway |
+
+**Additional useful URLs after deploy:**
+
+| URL | Purpose |
+|---|---|
+| `https://YOUR-RAILWAY-URL/docs` | Interactive Swagger API docs |
+| `https://YOUR-RAILWAY-URL/redoc` | Alternative API docs |
+
+**Important:** Visiting the root URL (`/`) returns `{"detail":"Not Found"}` — that is **normal**. There is no homepage route. Use `/health` or `/docs` instead.
+
+All `POST` endpoints require the header:
+
+```
+X-API-Key: YOUR_API_KEY
+```
+
+---
+
+## Railway environment variables — what to add
+
+### Required (add these in Railway → Variables)
+
+| Variable | Value | Notes |
+|---|---|---|
+| `GOOGLE_CREDENTIALS_JSON` | Full contents of local `credentials.json` | Paste as one line; mark as **secret** |
+| `GOOGLE_TOKEN_JSON` | Full contents of local `token.json` | Paste as one line; mark as **secret** |
+| `API_KEY` | Any random string you choose | Used in `X-API-Key` header; mark as **secret** |
+| `ENV` | `production` | Enables production mode |
+
+### Optional
+
+| Variable | Value | When to use |
+|---|---|---|
+| `GOOGLE_TOKEN_PATH` | `/data/token.json` | When you mount a Railway **Volume** at `/data` |
+| `GOOGLE_CREDENTIALS_JSON_B64` | Base64 of `credentials.json` | Alternative if JSON pasting is awkward |
+| `GOOGLE_TOKEN_JSON_B64` | Base64 of `token.json` | Alternative if JSON pasting is awkward |
+| `REQUIRE_APPROVAL` | `false` | Optional — already skipped when `ENV=production` |
+
+### Do NOT add
+
+| Variable | Why |
+|---|---|
+| `PORT` | Railway sets this automatically (usually `8080`). Your start command already uses `$PORT`. |
+| `REQUIRE_TERMINAL_APPROVAL` | Wrong variable name — this server does not read it. Use `REQUIRE_APPROVAL` only if needed. |
+| `credentials.json` / `token.json` as files | Railway uses env vars, not uploaded JSON files |
 
 ---
 
 ## 1. Current state vs. production readiness
-
 The server works locally but has three behaviors that **must be addressed** before Railway deployment:
 
-| Local behavior | Railway impact | Required change |
+| Local behavior | Railway impact | Status |
 |---|---|---|
-| Terminal approval via `input("dep in `require_approval()` | No interactive stdin in cloud containers; requests hang or fail | Replace with env-based approval, API key gate, or remove approval for trusted callers |
-| `credentials.json` / `token.json` on disk | Ephemeral filesystem; files are lost on redeploy | Store credentials as Railway **variables/secrets** or mount a **Volume** |
-| OAuth via `run_local_server()` (browser popup) | Cannot open a browser inside Railway | Generate `token.json` **locally once**, then inject as a secret |
+| Terminal approval via `input()` in `require_approval()` | No interactive stdin in cloud containers; requests hang or fail | **Fixed** — skipped in production; API key required instead |
+| `credentials.json` / `token.json` on disk | Ephemeral filesystem; files are lost on redeploy | **Fixed** — load from env vars or Volume |
+| OAuth via `run_local_server()` (browser popup) | Cannot open a browser inside Railway | **Fixed** — generate `token.json` locally once, inject as secret |
 
-Plan on a short pre-deploy code pass (Section 4) before connecting Railway.
-
+Code changes from Section 4 are already implemented in this repo.
 ---
 
 ## 2. Target architecture on Railway
@@ -52,7 +107,8 @@ Railway public URL  ──►  FastAPI (uvicorn)
 ### Railway account
 
 - [ ] [Railway account](https://railway.app/) created
-- [ ] GitHub repo containing `google-mcp-server/` (or deploy from local CLI)
+- [ ] GitHub repo: [prathammm16/GROWWW-APP-MCP-SERVER](https://github.com/prathammm16/GROWWW-APP-MCP-SERVER)
+- [ ] Root Directory in Railway: leave **empty** (files are at repo root)
 
 ### Repo hygiene
 
@@ -66,10 +122,9 @@ token.json
 
 ---
 
-## 4. Pre-deploy code changes (required)
+## 4. Pre-deploy code changes (completed)
 
-Complete these changes in the repo **before** or **during** the first Railway deploy.
-
+These changes are already in the repo:
 ### 4.1 Bind to Railway’s `PORT`
 
 Railway injects `PORT`. Update the production start command (do not hardcode `8000`):
@@ -119,8 +174,7 @@ Document the docs you choose in `README.md`.
 
 ### 4.4 Add deployment files
 
-Create these in `google-mcp-server/`:
-
+Create these at the repo root:
 **`Procfile`** (optional; Railway can use custom start command instead):
 
 ```
@@ -154,8 +208,7 @@ Nixpacks auto-detects Python from `requirements.txt`; no Dockerfile is required 
 
 ### 5.1 Serialize local JSON to one-line strings
 
-From PowerShell in `google-mcp-server/`:
-
+From PowerShell in the project folder:
 ```powershell
 $creds = Get-Content credentials.json -Raw
 $token = Get-Content token.json -Raw
@@ -175,17 +228,18 @@ If using base64, decode in `auth.py` at startup.
 
 ### 5.2 Railway variables to set
 
+See the **Railway environment variables — what to add** section at the top of this document for the full list.
+
 | Name | Type | Value |
 |---|---|---|
 | `GOOGLE_CREDENTIALS_JSON` | Secret | Contents of `credentials.json` |
 | `GOOGLE_TOKEN_JSON` | Secret | Contents of `token.json` (initial bootstrap) |
-| `GOOGLE_TOKEN_PATH` | Variable | `/data/token.json` (if using Volume) |
-| `API_KEY` | Secret | Random string (if using Option A approval) |
+| `API_KEY` | Secret | Random string for `X-API-Key` header |
 | `ENV` | Variable | `production` |
-| `REQUIRE_APPROVAL` | Variable | `false` (if disabling terminal approval) |
+| `GOOGLE_TOKEN_PATH` | Variable | `/data/token.json` (optional, if using Volume) |
+| `REQUIRE_APPROVAL` | Variable | `false` (optional — not needed if `ENV=production`) |
 
-Railway sets `PORT` automatically — do not override it.
-
+Railway sets `PORT` automatically — **do not** add or override it.
 ---
 
 ## 6. Railway deployment steps
@@ -193,19 +247,17 @@ Railway sets `PORT` automatically — do not override it.
 ### Step 1 — Push code to GitHub
 
 ```bash
-git init
-git add google-mcp-server/
+git add .
 git commit -m "Add Google MCP server"
-git remote add origin <your-repo-url>
+git remote add origin https://github.com/prathammm16/GROWWW-APP-MCP-SERVER.git
 git push -u origin main
 ```
 
 ### Step 2 — Create Railway project
 
 1. Go to [railway.app/new](https://railway.app/new).
-2. **Deploy from GitHub repo** → select your repository.
-3. Set **Root Directory** to `google-mcp-server` if the repo root is the parent folder.
-
+2. **Deploy from GitHub repo** → select `GROWWW-APP-MCP-SERVER`.
+3. Leave **Root Directory** empty (project files are at repo root).
 ### Step 3 — Configure build & start
 
 In **Settings → Deploy**:
@@ -232,10 +284,10 @@ OAuth refresh tokens update on disk when access tokens expire. Without persisten
 ### Step 6 — Generate public domain
 
 1. **Settings → Networking → Generate Domain**
-2. Note the URL, e.g. `https://google-mcp-server-production.up.railway.app`
+2. Note the URL, e.g. `https://web-production-42048.up.railway.app`
+3. Railway shows **Port 8080** in Networking — that is normal; Railway injects `PORT=8080` automatically
 
 ### Step 7 — Deploy
-
 Trigger deploy (push to `main` or **Deploy** in Railway dashboard). Watch **Build Logs** and **Deploy Logs** for:
 
 ```
@@ -294,10 +346,17 @@ That requires additional routes in `server.py` and is out of scope for the curre
 
 ## 9. Post-deploy verification
 
-Replace `BASE_URL` with your Railway domain.
+Replace `BASE_URL` with your Railway domain (e.g. `https://web-production-42048.up.railway.app`).
+
+### Expected responses
+
+| URL | Expected response | Meaning |
+|---|---|---|
+| `GET /` | `404` — `{"detail":"Not Found"}` | Normal — no root route |
+| `GET /health` | `200` — `{"status":"ok"}` | Server is running |
+| `GET /docs` | Swagger UI page | API documentation |
 
 ### Health check
-
 ```bash
 curl https://BASE_URL/health
 # Expected: {"status":"ok"}
@@ -377,19 +436,23 @@ Confirm in Google Docs / Gmail that changes appeared under the authenticated acc
 ## Quick reference — minimum Railway config
 
 ```yaml
-Root Directory: google-mcp-server
+Root Directory: (empty — repo root)
 Start Command:  uvicorn server:app --host 0.0.0.0 --port $PORT
 Healthcheck:    GET /health
 
-Secrets:
+Required secrets:
   GOOGLE_CREDENTIALS_JSON  → credentials.json (one line)
   GOOGLE_TOKEN_JSON        → token.json (one line)
-  API_KEY                    → random secret
+  API_KEY                  → random secret
+  ENV                      → production
+
+Do NOT add:
+  PORT                     → Railway sets automatically
+  REQUIRE_TERMINAL_APPROVAL  → wrong variable name
 
 Optional:
   GOOGLE_TOKEN_PATH=/data/token.json  + Volume mounted at /data
-  ENV=production
-  REQUIRE_APPROVAL=false
+  REQUIRE_APPROVAL=false              → only if ENV=production is not set
 ```
 
-Once Section 4 code changes are merged, follow Sections 5–9 to go live on Railway.
+Follow Sections 5–9 to go live on Railway.
