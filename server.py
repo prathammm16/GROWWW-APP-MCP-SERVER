@@ -27,6 +27,7 @@ class CreateDraftRequest(BaseModel):
     to: str = Field(..., description="Recipient email address")
     subject: str = Field(..., description="Email subject line")
     body: str = Field(..., description="Plain-text email body")
+    html_body: str | None = Field(None, description="Optional HTML email body")
 
 
 def verify_api_key(
@@ -91,6 +92,7 @@ def create_email_draft_endpoint(request: CreateDraftRequest) -> dict[str, Any]:
             to=request.to,
             subject=request.subject,
             body=request.body,
+            html_body=request.html_body,
         )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
