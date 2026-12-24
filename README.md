@@ -158,3 +158,17 @@ Base64 variants `GOOGLE_CREDENTIALS_JSON_B64` and `GOOGLE_TOKEN_JSON_B64` are al
 | `403 Action rejected` | You typed something other than `y` at the approval prompt |
 | Doc append fails | Confirm the Doc ID and that the signed-in account can edit the document |
 | Gmail draft fails | Confirm Gmail API is enabled and the account has Gmail access |
+
+
+## Scope, safety, and contribution notes
+
+A Google Docs and Gmail FastAPI integration with explicit local action approval and API-key protection for its documented production mode.
+
+- Keep credentials and populated environment files out of version control.
+- Verify third-party API, dataset, and asset terms independently.
+- Review [SECURITY.md](SECURITY.md) before reporting a vulnerability.
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) before proposing changes.
+
+## Licence
+
+Original repository code and documentation are licensed under the [MIT Licence](LICENSE). This does not relicense third-party dependencies, services, datasets, or assets.
